@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1f5fae">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Tax Calc">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<title>Trading Tax Calculator</title>
+<style>
+:root{--bg:#f6f6f3;--card:#fff;--ink:#1c1c1a;--muted:#67675f;--line:#e2e1db;--accent:#1f5fae;--owe:#b3261e;--ok:#18794e;--warnbg:#fff4dc;--warnink:#7a4b00;--field:#fbfbf9}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141413;--card:#1d1d1b;--ink:#ecebe6;--muted:#a3a29a;--line:#2f2f2c;--accent:#8db7ee;--owe:#f2877d;--ok:#5fcf98;--warnbg:#3a2e14;--warnink:#f1cf8a;--field:#232321}}
+:root[data-theme="dark"]{--bg:#141413;--card:#1d1d1b;--ink:#ecebe6;--muted:#a3a29a;--line:#2f2f2c;--accent:#8db7ee;--owe:#f2877d;--ok:#5fcf98;--warnbg:#3a2e14;--warnink:#f1cf8a;--field:#232321}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"Segoe UI",Roboto,sans-serif}
+header{max-width:1280px;margin:0 auto;padding:22px 16px 6px}
+h1{font-size:24px;margin:0}
+header p{margin:4px 0 0;color:var(--muted)}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button,.filebtn{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover,.filebtn:hover{border-color:var(--accent);color:var(--accent)}
+.filebtn input{display:none}
+main{max-width:1280px;margin:0 auto;padding:8px 16px 60px;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:18px;align-items:start}
+@media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}#side{position:static!important}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+.card h2{font-size:16px;margin:0}
+.sub{color:var(--muted);margin:2px 0 10px;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px 16px}
+.fld{display:flex;flex-direction:column;gap:3px;font-size:13px}
+.fld>span:first-child{font-weight:500}
+.fld small,.chk small{color:var(--muted);font-size:12px;line-height:1.35}
+.chk{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-size:13px;align-items:start;padding-top:4px}
+.chk small{grid-column:2}
+input,select{font:inherit;font-size:15px;width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink)}
+input[type=checkbox]{width:16px;height:16px;margin-top:3px;accent-color:var(--accent)}
+input:focus,select:focus{outline:2px solid var(--accent);outline-offset:0;border-color:transparent}
+.inwrap{position:relative;display:block}
+.inwrap.money input,.inwrap.signed input{padding-left:20px}
+.inwrap.money::before,.inwrap.signed::before{content:"$";position:absolute;left:9px;top:8px;color:var(--muted)}
+.inwrap.pct input{padding-right:22px}.inwrap.pct::after{content:"%";position:absolute;right:9px;top:8px;color:var(--muted)}
+.firms{margin-bottom:12px}
+.firm{display:grid;grid-template-columns:1fr 180px 34px;gap:8px;margin-bottom:8px}
+.ghost{background:transparent}
+.del{padding:4px 0;font-size:18px;line-height:1}
+.logbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 8px}
+.logsum{color:var(--muted);font-size:13px}.logsum b{color:var(--ink)}.o{color:var(--owe)}
+.logwrap{overflow-x:auto;margin-bottom:8px}
+table.log,table.imps,table.sum,table.rows{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+table.log th,table.imps th,table.sum th,table.rows th{text-align:left;color:var(--muted);font-weight:500;padding:4px;border-bottom:1px solid var(--line)}
+table.log td{padding:3px 4px}table.log td.d{width:150px}table.log td.amt{width:130px}
+table.log input,table.log select{padding:5px 7px;font-size:14px}
+table.log td.sa,table.log th.sa{color:var(--muted);text-align:right;white-space:nowrap;width:80px}
+table.imps td,table.sum td,table.rows td{padding:5px 4px;border-bottom:1px solid var(--line)}
+table.sum td:not(:first-child),table.sum th:not(:first-child){text-align:right}
+table.imps select{padding:3px 5px;font-size:13px}
+tr.dim{opacity:.5}
+details.totals{margin:6px 0 12px}details summary{cursor:pointer;color:var(--accent);font-size:13px;margin:4px 0}
+.preview{border:1px solid var(--accent);border-radius:10px;padding:10px 12px;margin:8px 0 12px}
+.preview h4{margin:0 0 8px;font-size:15px}.preview .grid.map{margin:6px 0}
+.preview table.rows{font-size:12px}
+button.primary,.filebtn.primary{background:var(--accent);color:var(--card);border-color:var(--accent)}
+button.primary:hover,.filebtn.primary:hover{color:var(--card);opacity:.9}
+button:disabled{opacity:.5;cursor:default}
+textarea{font:13px/1.4 ui-monospace,Consolas,monospace;width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink)}
+#bpastebox{margin:0 0 10px}#bpastebox button{margin-top:6px}
+main>*{min-width:0}
+@media (max-width:600px){
+  table.log td.d{width:auto}
+  /* phones: each logged payout/expense becomes a two-line card instead of a 6-column row */
+  table.log thead{display:none}
+  table.log,table.log tbody{display:block}
+  table.log tr{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);gap:6px;padding:8px 0;border-bottom:1px solid var(--line)}
+  table.log td:last-child{justify-self:end}
+  table.log td{padding:0;width:auto!important;min-width:0}
+  table.log td.sa{align-self:center;text-align:left}
+  table.log input,table.log select{width:100%;min-width:0}
+  .firm{grid-template-columns:1fr 120px 34px}
+  header h1{font-size:21px}
+}
+#side{position:sticky;top:12px}
+.big{border-radius:12px;padding:14px 16px;margin-bottom:10px;border:1px solid var(--line);background:var(--card)}
+.big span{display:block;color:var(--muted);font-size:13px}
+.big b{font-size:32px;letter-spacing:-.5px}
+.big.owe b{color:var(--owe)}.big.refund b{color:var(--ok)}
+.kv{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin:0 0 10px;font-variant-numeric:tabular-nums}
+.kv dt{color:var(--muted)}.kv dd{margin:0;text-align:right;font-weight:500}
+.kv dd.o{color:var(--owe)}.kv dd.r{color:var(--ok)}.kv dd small{color:var(--muted);font-weight:400}
+.setaside{background:var(--card);border:1px solid var(--accent);border-radius:10px;padding:10px 12px;margin:8px 0}
+.setaside small{display:block;color:var(--muted)}
+#result h3,#worksheet h3{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:16px 0 6px}
+.meta{color:var(--muted);font-size:13px;margin:6px 0}
+.warns{margin:0;padding-left:18px;font-size:13px}
+.warns li{background:var(--warnbg);color:var(--warnink);border-radius:6px;padding:6px 8px;margin:6px 0;list-style-position:outside}
+#worksheet table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+#worksheet td{padding:6px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+#worksheet td.n small{display:block;color:var(--muted)}
+#worksheet td.v{text-align:right;white-space:nowrap;font-weight:500}
+#worksheet td.c{color:var(--muted);font-size:12px;width:30%}
+.note{color:var(--muted);font-size:12px;line-height:1.5}
+#stamp{color:var(--muted);font-size:12px}
+@media print{body{background:#fff;color:#000;font-size:11px}.toolbar,.card .sub,small,.firms .add,.del,.logbar,.imports .logbar,details:not([open]){display:none}main{display:block}#side{position:static}
+  .card,.big,.setaside{break-inside:avoid;border-color:#ccc}input,select{border:0;padding:0;background:none}.grid{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Trading Tax Calculator</h1>
+  <p>Federal + California tax estimate for prop-firm payouts, futures and day trading. Type your numbers in the boxes; results update as you go.</p>
+  <div class="toolbar">
+    <button type="button" id="print">Print / save PDF</button>
+    <button type="button" id="saveFile">Save my numbers</button>
+    <label class="filebtn">Open saved numbers<input type="file" id="loadFile" accept=".json,application/json"></label>
+    <button type="button" id="demo">Try an example</button>
+    <button type="button" id="reset">Start over</button>
+  </div>
+</header>
+<main>
+  <div>
+    <div id="cards"></div>
+    <section class="card">
+      <h2>Line-by-line worksheet</h2>
+      <p class="sub">Every number above, how it was figured, and the law or IRS form it comes from.</p>
+      <div id="worksheet"></div>
+      <p id="stamp"></p>
+    </section>
+    <p class="note">Estimate only, not tax advice. Federal income tax for tax years 2025 and 2026 using IRS Rev. Proc. 2024-40 / 2025-32 amounts and the
+      Internal Revenue Code as amended in July 2025; California resident tax (Form 540) using FTB 2025 booklet and 2026 indexing amounts.
+      Not included: other states (except a rough optional rate), California AMT, AMT items such as incentive stock options or
+      depreciation differences, CalEITC, foreign income, depreciation schedules, and AGI limits on charitable gifts. Have a CPA review before filing;
+      how prop-firm payouts are taxed depends on your firm's contract.</p>
+  </div>
+  <aside id="side"><div id="result"></div></aside>
+</main>
+<script src="app/tax_data.js"></script>
+<script src="app/ca_data.js"></script>
+<script src="app/ca.js"></script>
+<script src="app/ledger.js"></script>
+<script src="app/engine.js"></script>
+<script src="app/ui.js"></script>
+<script>if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register("sw.js").catch(function () {});</script>
+</body>
+</html>
