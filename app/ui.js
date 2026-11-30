@@ -2,6 +2,13 @@
    shows the result panel and the line-by-line worksheet. Inputs are saved in this browser automatically and can be
    saved/loaded as a file. */
 (function () {
+  function isStateCode(c) { return !!c && !["ca", "other", "none"].includes(c); }
+  function noTax(c) { const D = window.StatesParams && window.StatesParams.STATES_DATA[c]; return !!D && Object.values(D.years).every((y) => y.type === "none"); }
+  const LOCAL_HINT = { md: "Maryland counties: 2.25%-3.30% (Baltimore City 3.20%, Montgomery 3.20%, Prince George's 3.20%).", ny: "New York City residents: about 3.9% at the top (3.078%-3.876%); Yonkers adds 16.75% of state tax.",
+    oh: "Ohio cities often charge 1%-2.5% (Columbus 2.5%, Cleveland 2.5%, Cincinnati 1.8%).", pa: "Pennsylvania earned income tax is usually 1%-2% (Philadelphia 3.74% for residents in 2025).",
+    in: "Indiana counties: about 0.5%-3.4%.", mi: "Michigan cities: Detroit 2.4%, others usually 1%.", ky: "Kentucky cities/counties often 1%-2.5% on earnings.",
+    mo: "Kansas City and St. Louis: 1% on earnings.", al: "Some Alabama cities tax wages (Birmingham 1%).", ia: "Some Iowa school districts add a surtax on state tax.",
+    or: "Portland-area residents may owe Metro and Multnomah County taxes on high incomes.", de: "Wilmington: 1.25% on earnings." };
   const E = TaxEngine;
   const STORE = "tradingTaxCalc.v1";
 
@@ -106,8 +113,16 @@
       { p: "prior.agi", label: "Last year's AGI", type: "money", blank: true },
       { p: "qbiLossCarryforward", label: "QBI loss carried from last year", type: "money" },
     ]},
-    { id: "state", title: "California", help: "California taxes all trading gains (futures included) as ordinary income, has no self-employment tax and no QBI deduction. It starts from your federal AGI above.", fields: [
-      { p: "stateCode", label: "State return", type: "select", rebuild: true, options: [["ca", "California resident (full calculation)"], ["other", "Another state (rough rate)"], ["none", "No state income tax"]] },
+    { id: "state", title: "State taxes", help: "Pick the state you lived in for the whole year. California runs its full Form 540; every other state uses its own brackets, deductions, exemptions and capital-gain rules for the tax year (sources in reference/states). Futures keep the federal 60/40 split; prop-firm payouts are taxed as income in every state with an income tax.", fields: [
+      { p: "stateCode", label: "Your state", type: "select", rebuild: true, options: () => [["ca", "California (full Form 540)"]].concat((window.StateTax ? window.StateTax.NAMES : []).filter((x) => x[0] !== "ca").map((x) => [x[0], x[1]])).concat([["other", "Other / rough rate"], ["none", "Skip state tax"]]) },
+      { p: "st.withholding", label: "State tax withheld (W-2 box 17)", type: "money", show: (s) => isStateCode(s.stateCode) && !noTax(s.stateCode) },
+      { p: "st.estimatedPaid", label: "State estimated payments made", type: "money", show: (s) => isStateCode(s.stateCode) && !noTax(s.stateCode),
+        help: "Payments for this tax year. Also add them to 'State & local income tax paid' under Deductions for the federal return." },
+      { p: "st.usTreasuryInterest", label: "U.S. Treasury interest (included in Interest above)", type: "money", show: (s) => isStateCode(s.stateCode) && !noTax(s.stateCode) && s.stateCode !== "wa",
+        help: "T-bills, notes, bonds and savings bonds: taxed federally, exempt from every state's income tax. Your 1099-INT box 3." },
+      { p: "st.localRate", label: "Local income tax rate (city / county / school district)", type: "pct", show: (s) => isStateCode(s.stateCode) && !noTax(s.stateCode) && s.stateCode !== "wa",
+        help: (s) => (LOCAL_HINT[s.stateCode] || "Leave at 0% if your city or county has no income tax.") + " Applied to state taxable income." },
+      { p: "st.otherCredits", label: "Other state credits", type: "money", show: (s) => isStateCode(s.stateCode) && !noTax(s.stateCode) },
       { p: "ca.withholding", label: "CA tax withheld (W-2 box 17)", type: "money", show: (s) => s.stateCode === "ca" },
       { p: "ca.estimatedPaid", label: "CA estimated payments made (540-ES)", type: "money", show: (s) => s.stateCode === "ca",
         help: "Payments for this tax year. Also add CA payments made during the year to 'State & local income tax paid' under Deductions for the federal return." },
@@ -121,7 +136,7 @@
       { p: "ca.otherCredits", label: "Other California credits", type: "money", show: (s) => s.stateCode === "ca" },
       { p: "ca.priorTax", label: "Last year's CA total tax (Form 540 line 64)", type: "money", blank: true, show: (s) => s.stateCode === "ca", help: "For California's underpayment-penalty safe harbor." },
       { p: "ca.priorAgi", label: "Last year's CA AGI (Form 540 line 17)", type: "money", blank: true, show: (s) => s.stateCode === "ca" },
-      { p: "stateRate", label: "Your state income tax rate (rough)", type: "pct", show: (s) => s.stateCode === "other", help: "Applied to federal AGI for a rough estimate and the set-aside %." },
+      { p: "stateRate", label: "Your state income tax rate (rough)", type: "pct", show: (s) => s.stateCode === "other", help: "Applied to federal AGI for a rough estimate and the set-aside %. Pick your state above for the real calculation." },
     ]},
   ];
 
@@ -155,9 +170,10 @@
     const label = typeof f.label === "function" ? f.label(state) : f.label;
     const v = get(state, f.p);
     const id = "f_" + f.p.replace(/\./g, "_");
-    const help = f.help ? `<small>${esc(f.help)}</small>` : "";
+    const helpT = typeof f.help === "function" ? f.help(state) : f.help;
+    const help = helpT ? `<small>${esc(helpT)}</small>` : "";
     if (f.type === "check") return `<label class="chk"><input type="checkbox" id="${id}" data-p="${f.p}" ${v ? "checked" : ""}> <span>${esc(label)}</span>${help}</label>`;
-    if (f.type === "select") return `<label class="fld"><span>${esc(label)}</span><select id="${id}" data-p="${f.p}">${f.options.map(([k, t]) =>
+    if (f.type === "select") return `<label class="fld"><span>${esc(label)}</span><select id="${id}" data-p="${f.p}">${(typeof f.options === "function" ? f.options(state) : f.options).map(([k, t]) =>
       `<option value="${k}" ${String(v) === k ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>${help}</label>`;
     const shown = f.type === "pct" ? (v ? +(v * 100).toFixed(3) : "") : (v === "" || v == null || (v === 0 && !f.blank) ? (v === 0 ? "" : "") : v);
     const ph = f.ph || (f.type === "pct" ? "e.g. 5" : f.blank ? "same as box 1" : "0");
@@ -328,7 +344,9 @@
       const d = String(state.year) === today().slice(0, 4) ? today() : `${state.year}-12-31`;
       rows.push(kind === "payout" ? { date: d, firm: last ? last.firm : "", amount: 0, note: "" } : { date: d, category: last ? last.category : "evaluations", vendor: "", amount: 0, note: "" });
       buildForm(); schedule();
-      const inputs = document.querySelectorAll(`tr[data-kind="${kind}"][data-i="${rows.length - 1}"] input.lg[data-k="amount"]`); if (inputs[0]) inputs[0].focus();
+      const inputs = document.querySelectorAll(`tr[data-kind="${kind}"][data-i="${rows.length - 1}"] input.lg[data-k="amount"]`);
+      // jump into the new amount box only with a mouse; on phones that pops the keyboard and zooms before you're ready
+      if (inputs[0] && window.matchMedia && window.matchMedia("(pointer: fine)").matches) inputs[0].focus();
     } else if (act === "logdel") {
       (kind === "payout" ? state.prop.log : state.prop.expenseLog).splice(+el.dataset.i, 1); buildForm(); schedule();
     } else if (act === "logexport") {
@@ -412,31 +430,31 @@
   function render() {
     let r;
     try { r = E.compute(state); } catch (err) { $("#result").innerHTML = `<p class="warn">Could not calculate: ${esc(err.message)}</p>`; return; }
-    const s = r.summary, ca = s.ca;
+    const s = r.summary, ca = s.ca || s.state;       // California or any other state (app/states.js)
     const empty = !s.agi && !s.totalTax && !s.payments && !s.grossProp;
     const mPayout = E.marginal(state, "payout"), mFut = E.marginal(state, "futures");
     const fmtD = (d) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
     const dates = E.dueDates(r.year + 1).map(fmtD);
     const caDates = E.dueDates(r.year + 1, { dc: false }).map(fmtD);
-    const stName = ca ? "California" : "state";
+    const stName = s.ca ? "California" : s.state ? s.state.name : "state";
     const pct = (x) => Math.round(x * 100) + "%";
     const oweLine = (label, bal) => `<dt>${label}</dt><dd class="${bal >= 0 ? "o" : "r"}">${bal >= 0 ? "owe " + money(bal) : "refund " + money(-bal)}</dd>`;
     const hasState = !!ca || !!s.stateTaxRough;
     const combined = ca ? s.combinedBalance : s.balance;
     $("#result").innerHTML = `
       ${empty ? `<div class="big"><span>Your estimate</span><b>$0</b><p class="meta">Enter your payouts, trading results and other income on the left, or <a href="#" id="demo2">try an example</a>.</p></div>`
-        : `<div class="big ${combined >= 0 ? "owe" : "refund"}"><span>${combined >= 0 ? "Estimated amount you owe" : "Estimated refund"}${ca ? " (federal + California)" : ""}</span><b>${money(Math.abs(combined))}</b></div>`}
+        : `<div class="big ${combined >= 0 ? "owe" : "refund"}"><span>${combined >= 0 ? "Estimated amount you owe" : "Estimated refund"}${ca ? " (federal + " + stName + ")" : ""}</span><b>${money(Math.abs(combined))}</b></div>`}
       <dl class="kv">
-        ${ca ? oweLine("Federal", s.balance) + oweLine("California", ca.balance) : ""}
+        ${ca ? oweLine("Federal", s.balance) + oweLine(stName, ca.balance) : ""}
         <dt>Total federal tax</dt><dd>${money(s.totalTax)}</dd>
         <dt>&nbsp;&nbsp;Income tax${s.taxableIncome > 0 ? ` <small>(${Math.round(s.taxBracket * 100)}% bracket; ${(s.incomeTaxAfter / s.taxableIncome * 100).toFixed(1)}% of taxable income)</small>` : ""}</dt><dd>${money(s.incomeTaxAfter)}</dd>
         <dt>&nbsp;&nbsp;Self-employment tax${s.seTax ? ` <small>(${(s.seRateNow * 100).toFixed(1)}% rate; ${(s.seRateEff * 100).toFixed(1)}% of profit)</small>` : ""}</dt><dd>${money(s.seTax)}</dd>
         ${s.amt ? `<dt>&nbsp;&nbsp;Alternative minimum tax</dt><dd>${money(s.amt)}</dd>` : ""}
         ${s.niit || s.addlMed ? `<dt>&nbsp;&nbsp;Medicare surtax + NIIT</dt><dd>${money(s.addlMed + s.niit)}</dd>` : ""}
-        ${ca ? `<dt>Total California tax</dt><dd>${money(ca.totalTax)}</dd>` : ""}
+        ${ca ? `<dt>Total ${stName} tax</dt><dd>${money(ca.totalTax)}</dd>` : ""}
         <dt>Paid so far</dt><dd>${money(s.payments + (ca ? ca.payments : 0))}</dd>
         <dt>Adjusted gross income</dt><dd>${money(s.agi)}</dd>
-        <dt>Taxable income</dt><dd>${money(s.taxableIncome)}${ca ? ` <small>(CA ${money(ca.taxableIncome)})</small>` : ""}</dd>
+        <dt>Taxable income</dt><dd>${money(s.taxableIncome)}${ca ? ` <small>(${s.ca ? "CA" : stName} ${money(ca.taxableIncome)})</small>` : ""}</dd>
         <dt>Effective rate (of AGI)</dt><dd>${(((ca ? s.combinedTax : s.totalTax) / (s.agi || 1)) * 100 * (s.agi > 0 ? 1 : 0)).toFixed(1)}%</dd>
       </dl>
       <div class="setaside"><b>Set aside ${pct(mPayout.total)}</b> of each new prop payout for taxes
@@ -447,7 +465,7 @@
       <h3>Next year's estimated payments</h3>
       <p class="meta"><b>Federal:</b> pay at least <b>${money(s.nextQuarterly)}</b> each quarter (${dates.join(", ")}) to be safe from the underpayment penalty
         (${s.highIncomeSafeHarbor ? "110%" : "100%"} of this year's tax, less your current withholding).</p>
-      ${ca ? `<p class="meta"><b>California:</b> ${ca.nextInstallments.some((x) => x > 0)
+      ${s.ca ? `<p class="meta"><b>California:</b> ${ca.nextInstallments.some((x) => x > 0)
         ? `pay ${money(ca.nextInstallments[0])} by ${caDates[0]}, ${money(ca.nextInstallments[1])} by ${caDates[1]}, nothing in September, and ${money(ca.nextInstallments[3])} by ${caDates[3]}`
         : "no estimated payments needed if your withholding stays the same"}
         (${ca.currentOnly ? "90%" : ca.highIncomeSafeHarbor ? "110%" : "100%"} of this year's California tax, split 30% / 40% / 0% / 30%).</p>` : ""}

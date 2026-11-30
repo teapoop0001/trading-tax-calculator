@@ -37,7 +37,8 @@
       payments: { estimatedPaid: 0, priorOverpayment: 0, otherWithholding: 0 },
       prior: { totalTax: "", agi: "" },
       qbiLossCarryforward: 0,
-      stateCode: "ca",          // "ca" = full California return (app/ca.js); "other" = rough rate below; "none" = no state tax
+      stateCode: "ca",          // "ca" = full California return (app/ca.js); any other two-letter code = that state (app/states.js); "other" = rough rate; "none"
+      st: { withholding: 0, estimatedPaid: 0, usTreasuryInterest: 0, localRate: 0, otherCredits: 0 },   // any state other than California
       ca: { withholding: 0, estimatedPaid: 0, priorOverpayment: 0, renter: false, usTreasuryInterest: 0, miscItemized: 0,
             otherCredits: 0, priorTax: "", priorAgi: "" },
       stateRate: 0,
@@ -500,8 +501,17 @@
       ca.lines.forEach((l) => lines.push(l));
       ca.warnings.forEach((w) => warnings.push(w));
     }
-    const stateTax = ca ? ca.summary.totalTax : inp.stateCode === "other" ? num(inp.stateRate) * pos(agi) : 0;
-    const stateBalance = ca ? ca.summary.balance : stateTax;
+    let sx = null;                                   // every other state (app/states.js)
+    if (!ca && inp.stateCode && !["other", "none", "ca"].includes(inp.stateCode)) {
+      const STX = (typeof module !== "undefined" && module.exports) ? require("./states.js") : root.StateTax;
+      if (!STX) throw new Error("State module (app/states.js) not loaded");
+      sx = STX.compute({ inp, year, status: st, fed: { agi, taxableIncome, deduction, itemized: useItemized, wages: num(I.wages), interest, ordDiv, qualDiv,
+        otherIncome: num(I.otherIncome), propNet: seTreat ? propNet : grossProp, stNet, ltNet, capOnReturn, netCapGain, incomeTax: incomeTaxAfter } });
+      sx.lines.forEach((l) => lines.push(l));
+      sx.warnings.forEach((w) => warnings.push(w));
+    }
+    const stateTax = ca ? ca.summary.totalTax : sx ? sx.summary.totalTax : inp.stateCode === "other" ? num(inp.stateRate) * pos(agi) : 0;
+    const stateBalance = ca ? ca.summary.balance : sx ? sx.summary.balance : stateTax;
 
     return {
       input: saved, year, lines, warnings, records: led.info,
@@ -515,7 +525,7 @@
         carryover, carrybackEligible, amt: amt.amt, amti: amt.amti, carryback: null,
         effectiveRate: agi > 0 ? totalTax / agi : 0,
         stateTaxRough: inp.stateCode === "other" ? num(inp.stateRate) * pos(agi) : 0,
-        ca: ca && ca.summary, stateTax, stateBalance,
+        ca: ca && ca.summary, state: sx && sx.summary, stateTax, stateBalance,
         combinedTax: totalTax + stateTax, combinedBalance: balance + stateBalance,
       },
     };
