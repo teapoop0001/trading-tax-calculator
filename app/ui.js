@@ -13,7 +13,8 @@
   const STORE = "tradingTaxCalc.v1";
 
   const CARDS = [
-    { id: "you", title: "You", help: "Tax year and filing status.", fields: [
+    { id: "you", title: "You", help: "Your state, tax year and filing status.", fields: [
+      { p: "stateCode", label: "Your state (where you lived this year)", type: "select", rebuild: true, help: "Pick it first: the state section, worksheet and totals switch to your state's rules and numbers.", options: () => [["ca", "California (full Form 540)"]].concat((window.StateTax ? window.StateTax.NAMES : []).filter((x) => x[0] !== "ca").map((x) => [x[0], x[1]])).concat([["other", "Other / rough rate"], ["none", "Skip state tax"]]) },
       { p: "year", label: "Tax year", type: "select", rebuild: true, options: [["2026", "2026 (file in 2027)"], ["2025", "2025 (file in 2026)"]] },
       { p: "status", label: "Filing status", type: "select", rebuild: true, options: [["single", "Single"], ["mfj", "Married filing jointly"],
         ["mfs", "Married filing separately"], ["hoh", "Head of household"], ["qss", "Qualifying surviving spouse"]] },
@@ -113,8 +114,7 @@
       { p: "prior.agi", label: "Last year's AGI", type: "money", blank: true },
       { p: "qbiLossCarryforward", label: "QBI loss carried from last year", type: "money" },
     ]},
-    { id: "state", title: "State taxes", help: "Pick the state you lived in for the whole year. California runs its full Form 540; every other state uses its own brackets, deductions, exemptions and capital-gain rules for the tax year (sources in reference/states). Futures keep the federal 60/40 split; prop-firm payouts are taxed as income in every state with an income tax.", fields: [
-      { p: "stateCode", label: "Your state", type: "select", rebuild: true, options: () => [["ca", "California (full Form 540)"]].concat((window.StateTax ? window.StateTax.NAMES : []).filter((x) => x[0] !== "ca").map((x) => [x[0], x[1]])).concat([["other", "Other / rough rate"], ["none", "Skip state tax"]]) },
+    { id: "state", title: (s) => { const n = s.stateCode === "ca" ? "California" : window.StateTax && (window.StateTax.NAMES.find((x) => x[0] === s.stateCode) || [])[1]; return n ? n + " taxes" : "State taxes"; }, help: "Your state is picked at the top (under You). California runs its full Form 540; every other state uses its own brackets, deductions, exemptions and capital-gain rules for the tax year (sources in reference/states). Futures keep the federal 60/40 split; prop-firm payouts are taxed as income in every state with an income tax.", fields: [
       { p: "st.withholding", label: "State tax withheld (W-2 box 17)", type: "money", show: (s) => isStateCode(s.stateCode) && !noTax(s.stateCode) },
       { p: "st.estimatedPaid", label: "State estimated payments made", type: "money", show: (s) => isStateCode(s.stateCode) && !noTax(s.stateCode),
         help: "Payments for this tax year. Also add them to 'State & local income tax paid' under Deductions for the federal return." },
@@ -391,7 +391,7 @@
   }
 
   function buildForm() {
-    $("#cards").innerHTML = CARDS.map((c) => `<section class="card" id="c_${c.id}"><h2>${esc(c.title)}</h2>${c.help ? `<p class="sub">${esc(c.help)}</p>` : ""}
+    $("#cards").innerHTML = CARDS.map((c) => `<section class="card" id="c_${c.id}"><h2>${esc(typeof c.title === "function" ? c.title(state) : c.title)}</h2>${c.help ? `<p class="sub">${esc(c.help)}</p>` : ""}
       ${c.extra ? EXTRAS[c.extra]() : ""}<div class="grid">${c.fields.map(fieldHTML).join("")}</div></section>`).join("");
   }
 
