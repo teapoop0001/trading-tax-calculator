@@ -7,7 +7,7 @@
   "display": "standalone",
   "background_color": "#f6f6f3",
   "theme_color": "#1f5fae",
-  "description": "Federal + California tax estimator for prop-firm payouts, futures and day trading. Works offline; numbers stay on your device.",
+  "description": "Federal + state tax estimator (all 50 states and DC) for prop-firm payouts, futures and day trading. Works offline; numbers stay on your device.",
   "icons": [
     {
       "src": "icons/icon-192.png",
